@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 import os
+import subprocess
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from typing import ContextManager
 from unittest import mock
 
 import macavpn
@@ -161,6 +164,52 @@ class StateTest(unittest.TestCase):
     def test_load_connection_none_imported(self) -> None:
         with self.assertRaises(macavpn.MacavpnError):
             macavpn.load_connection(None)
+
+    def osascript(self, stdout: str, returncode: int = 0, stderr: str = "") -> ContextManager[mock.Mock]:
+        done = subprocess.CompletedProcess(["/usr/bin/osascript"], returncode, stdout, stderr)
+        return mock.patch.object(macavpn.subprocess, "run", return_value=done)
+
+    def test_tunnelblick_states_reads_name_and_state(self) -> None:
+        with self.osascript("running\nother vpn\tEXITING\ntest-net-con\tCONNECTED\n\n"):
+            self.assertEqual(macavpn.tunnelblick_states(),
+                             {"other vpn": "EXITING", "test-net-con": "CONNECTED"})
+
+    def test_tunnelblick_states_not_running(self) -> None:
+        with self.osascript("\n"), self.assertRaisesRegex(macavpn.MacavpnError, "not running"):
+            macavpn.tunnelblick_states()
+
+    def test_tunnelblick_states_osascript_error(self) -> None:
+        with self.osascript("", 1, "Not authorized to send Apple events to Tunnelblick. (-1743)"), \
+                self.assertRaisesRegex(macavpn.MacavpnError, "-1743"):
+            macavpn.tunnelblick_states()
+
+    def status_lines(self, states: dict[str, str] | Exception) -> list[str]:
+        out = io.StringIO()
+        kind = "side_effect" if isinstance(states, Exception) else "return_value"
+        with mock.patch.object(macavpn, "tunnelblick_states", **{kind: states}), \
+                mock.patch("sys.stdout", out):
+            macavpn.cmd_status()
+        return out.getvalue().splitlines()
+
+    def test_status_shows_tunnelblick_state_of_each_connection(self) -> None:
+        for name in ("test-net-con", "b", "c", "d"):
+            macavpn.save_connection({**load(profile_xml()), "name": name})
+        lines = self.status_lines({"test-net-con": "CONNECTED", "b": "EXITING", "c": "AUTH"})
+        self.assertEqual(lines, ["Imported connections:",
+                                 "  b             disconnected",
+                                 "  c             connecting (AUTH)",
+                                 "  d             not in Tunnelblick",
+                                 "  test-net-con  connected"])
+
+    def test_status_reports_why_state_is_unknown(self) -> None:
+        macavpn.save_connection(load(profile_xml()))
+        lines = self.status_lines(macavpn.MacavpnError("Tunnelblick is not running"))
+        self.assertEqual(lines, ["Imported connections:", "  test-net-con  Tunnelblick is not running"])
+
+    def test_status_none_imported_does_not_ask_tunnelblick(self) -> None:
+        with mock.patch.object(macavpn, "tunnelblick_states") as states:
+            self.assertEqual(self.status_lines({}), ["Imported connections:", "  none (make import PROFILE=...)"])
+            states.assert_not_called()
 
 
 if __name__ == "__main__":

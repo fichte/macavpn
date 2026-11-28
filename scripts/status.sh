@@ -65,12 +65,3 @@ for d in "$TB_ROOT"/openvpn-*; do
     fi
 done
 [ $found = 1 ] || echo "  none (make install)"
-
-echo "Imported connections:"
-shopt -s nullglob
-metas=("$HOME"/.config/macavpn/*.json)
-if [ ${#metas[@]} -eq 0 ]; then
-    echo "  none (make import PROFILE=...)"
-else
-    for m in "${metas[@]}"; do echo "  $(basename "$m" .json)"; done
-fi

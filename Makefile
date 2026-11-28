@@ -33,7 +33,7 @@ install: $(OPENVPN) ## Install the patched OpenVPN into Tunnelblick (asks for su
 uninstall: ## Remove every macavpn OpenVPN build from Tunnelblick (asks for sudo)
 	$(MACAVPN) uninstall
 
-status: ## Show pinned, built and installed versions and newer upstream releases
+status: ## Show versions, newer upstream releases and whether each connection is connected
 	@$(MACAVPN) status
 
 import: ## Add an Azure VPN profile to Tunnelblick: make import PROFILE=<azurevpnconfig.xml>

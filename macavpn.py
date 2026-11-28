@@ -10,6 +10,7 @@ Tunnelblick, which runs the patched OpenVPN built by `make build`.
   macavpn.py token      [NAME]                         sign in, save the token for Tunnelblick
   macavpn.py connect    [NAME]                         token if needed, then connect in Tunnelblick
   macavpn.py disconnect [NAME]                         disconnect in Tunnelblick
+  macavpn.py status                                    imported connections, connected or not
   macavpn.py ensure-token NAME                         used by Tunnelblick's pre-connect.sh
 
 NAME may be left out when exactly one connection has been imported. The
@@ -50,6 +51,24 @@ STATE_DIR = Path.home() / ".config" / "macavpn"
 TBLK_DIR = STATE_DIR / "tblk"
 TUNNELBLICK_PREFS = "net.tunnelblick.tunnelblick"
 TUNNELBLICK_DNS_SET_NAMESERVER = 1  # USEDNS_SET_NAMESERVER in Tunnelblick's defines.h
+# Configuration `state` values (tunnelblick.sdef); any other value is progress towards a connection.
+TUNNELBLICK_STATE_LABELS = {"CONNECTED": "connected", "EXITING": "disconnected"}
+# Checks `is running` first so a status query never launches Tunnelblick. Two lists,
+# because `repeat with c in configurations` fails in Tunnelblick (-1708).
+TUNNELBLICK_STATES_SCRIPT = """\
+if application "Tunnelblick" is running then
+  tell application "Tunnelblick"
+    set names to name of configurations
+    set states to state of configurations
+  end tell
+  set out to "running" & linefeed
+  repeat with i from 1 to count of names
+    set out to out & item i of names & tab & item i of states & linefeed
+  end repeat
+  return out
+end if
+return ""
+"""
 # Patched OpenVPN USER_PASS_LEN (scripts/build.sh); the buffer includes the NUL.
 USER_PASS_LEN = 8192
 TOKEN_RE = re.compile(r"[A-Za-z0-9._-]+")
@@ -236,9 +255,13 @@ def save_connection(profile: dict[str, Any]) -> None:
     write_private(STATE_DIR / f"{profile['name']}.json", json.dumps(meta, indent=2) + "\n")
 
 
+def imported_names() -> list[str]:
+    return sorted(p.stem for p in STATE_DIR.glob("*.json"))
+
+
 def load_connection(name: str | None) -> dict[str, Any]:
     if name is None:
-        names = sorted(p.stem for p in STATE_DIR.glob("*.json"))
+        names = imported_names()
         if not names:
             raise MacavpnError("no connection imported yet: make import PROFILE=<azurevpnconfig.xml>")
         if len(names) > 1:
@@ -338,6 +361,18 @@ def tunnelblick(verb: str, name: str) -> None:
         raise MacavpnError(f"Tunnelblick could not {verb} {name!r}: {detail} (is it imported?)")
 
 
+def tunnelblick_states() -> dict[str, str]:
+    """Tunnelblick's `state` of each configuration, by configuration name."""
+    out = subprocess.run(["/usr/bin/osascript", "-e", TUNNELBLICK_STATES_SCRIPT],
+                         capture_output=True, text=True)
+    if out.returncode != 0:
+        raise MacavpnError(f"cannot read Tunnelblick state: {out.stderr.strip() or 'osascript failed'}")
+    lines = out.stdout.splitlines()
+    if not lines or lines[0] != "running":
+        raise MacavpnError("Tunnelblick is not running")
+    return dict(line.split("\t", 1) for line in lines[1:] if "\t" in line)
+
+
 def cmd_import(profile_path: str, openvpn_version: str) -> None:
     profile = load_profile(profile_path)
     name = profile["name"]
@@ -428,6 +463,25 @@ def cmd_disconnect(name: str | None) -> None:
     print(f"Tunnelblick is disconnecting {conn['name']!r}")
 
 
+def cmd_status() -> None:
+    """List the imported connections with their Tunnelblick state."""
+    print("Imported connections:")
+    names = imported_names()
+    if not names:
+        print("  none (make import PROFILE=...)")
+        return
+    try:
+        states = tunnelblick_states()
+        unknown = "not in Tunnelblick"
+    except MacavpnError as e:
+        states, unknown = {}, str(e)
+    width = max(len(n) for n in names)
+    for name in names:
+        state = states.get(name)
+        label = unknown if state is None else TUNNELBLICK_STATE_LABELS.get(state, f"connecting ({state})")
+        print(f"  {name:<{width}}  {label}")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -440,9 +494,12 @@ def main(argv: list[str] | None = None) -> int:
         if cmd == "token":
             p.add_argument("--notify", action="store_true", help="report the result as a notification")
     sub.add_parser("ensure-token").add_argument("name", help="connection name (profile <name>)")
+    sub.add_parser("status", help="imported connections and their Tunnelblick state")
     args = parser.parse_args(argv)
     try:
-        if args.command == "import":
+        if args.command == "status":
+            cmd_status()
+        elif args.command == "import":
             cmd_import(args.profile, args.openvpn_version)
         elif args.command == "token":
             cmd_token(args.name, notify_user=args.notify)

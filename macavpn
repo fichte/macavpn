@@ -26,7 +26,7 @@ usage: macavpn <command>
 
   install            install the patched OpenVPN into Tunnelblick (asks for sudo)
   uninstall          remove every macavpn OpenVPN build from Tunnelblick (sudo)
-  status             pinned, built and installed versions, newer upstream releases
+  status             versions (pinned, built, installed, upstream), connections
   import PROFILE     add an Azure VPN profile (azurevpnconfig.xml) to Tunnelblick
   connect [NAME]     sign in with the browser if needed, then connect
   disconnect [NAME]  disconnect
@@ -64,7 +64,7 @@ cmd_uninstall() {
 case "${1:-help}" in
     install) cmd_install ;;
     uninstall) cmd_uninstall ;;
-    status) exec "$HERE/scripts/status.sh" "$BIN/openvpn" "$TB_ROOT" ;;
+    status) "$HERE/scripts/status.sh" "$BIN/openvpn" "$TB_ROOT"; exec "${CLI[@]}" status ;;
     import)
         [ $# -eq 2 ] || die "usage: macavpn import <azurevpnconfig.xml>"
         [ -x "$TB_DIR/openvpn" ] || echo "warning: patched OpenVPN not installed yet, run: macavpn install" >&2

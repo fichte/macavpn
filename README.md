@@ -116,7 +116,7 @@ from the profile) to `connect`, `disconnect` and `token`.
 | `make build` | Download (SHA-256 verified) and build static OpenSSL and the patched OpenVPN into `build/` |
 | `make install` | Install the patched OpenVPN into Tunnelblick as version `<openvpn>-openssl-<openssl>` (sudo) |
 | `make uninstall` | Remove every macavpn OpenVPN build from Tunnelblick (sudo) |
-| `make status` | Pinned, built and installed versions, newer upstream OpenVPN/OpenSSL releases, imported connections |
+| `make status` | Pinned, built and installed versions, newer upstream OpenVPN/OpenSSL releases, imported connections and their Tunnelblick state (connected, disconnected, connecting) |
 | `make import PROFILE=…` | Render the Tunnelblick configuration, select the patched OpenVPN, import it |
 | `make connect` | Sign in with the browser if the token is not valid, then connect |
 | `make token` | Sign in and renew the token now |
