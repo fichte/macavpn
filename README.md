@@ -47,6 +47,8 @@ With Homebrew (builds OpenSSL and the patched OpenVPN during install):
 
 ```sh
 brew install --cask tunnelblick
+brew tap fichte/macavpn
+brew trust --formula fichte/macavpn/macavpn   # Homebrew 7 asks before using a third-party tap
 brew install fichte/macavpn/macavpn
 macavpn install                              # asks for your password (sudo)
 # quit and restart Tunnelblick
