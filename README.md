@@ -168,3 +168,8 @@ upgrade when a security release appears.
 The credential limits, the Azure OpenVPN configuration and the gateway roots
 follow [OpenP2S](https://github.com/wyruweso/openp2s) and
 [Luca Boccassi's OpenVPN patches](https://gerrit.openvpn.net/q/owner:luca.boccassi@gmail.com).
+
+## License
+
+MIT, see [LICENSE](LICENSE). The OpenVPN and OpenSSL that `make build`
+downloads keep their own licenses (GPL-2.0 and Apache-2.0).
