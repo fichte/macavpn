@@ -1,0 +1,8 @@
+# Build output: sources, OpenSSL, OpenVPN, rendered Tunnelblick configs.
+/build/
+# Azure VPN profiles and rendered configs contain the gateway's tls-auth secret.
+*.xml
+*.tblk/
+*.ovpn
+__pycache__/
+*.token
