@@ -1,0 +1,75 @@
+#!/bin/bash
+# macavpn: Azure Point-to-Site VPN with Microsoft Entra ID sign-in through
+# Tunnelblick. Works from a clone (after `make build`) and from Homebrew.
+set -euo pipefail
+
+# Logical path (no symlink resolution): under Homebrew this stays on the
+# stable opt/ path, which the imported pre-connect.sh keeps using after upgrades.
+HERE="$(cd "$(dirname "$0")" && pwd)"
+BIN="$HERE/build/bin"
+TB_ROOT="/Library/Application Support/Tunnelblick/Openvpn"
+CLI=(/usr/bin/python3 -I "$HERE/macavpn.py")
+
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+version() { sed -nE "s/^$1[[:space:]]*:=[[:space:]]*//p" "$HERE/versions.mk"; }
+
+OPENVPN_VERSION="$(version OPENVPN_VERSION)"
+OPENSSL_VERSION="$(version OPENSSL_VERSION)"
+[ -n "$OPENVPN_VERSION" ] && [ -n "$OPENSSL_VERSION" ] || die "cannot read versions from $HERE/versions.mk"
+export OPENVPN_VERSION OPENSSL_VERSION
+TB_VERSION="$OPENVPN_VERSION-openssl-$OPENSSL_VERSION"
+TB_DIR="$TB_ROOT/openvpn-$TB_VERSION"
+
+usage() {
+    cat <<EOF
+usage: macavpn <command>
+
+  install            install the patched OpenVPN into Tunnelblick (asks for sudo)
+  uninstall          remove every macavpn OpenVPN build from Tunnelblick (sudo)
+  status             pinned, built and installed versions, newer upstream releases
+  import PROFILE     add an Azure VPN profile (azurevpnconfig.xml) to Tunnelblick
+  connect [NAME]     sign in with the browser if needed, then connect
+  disconnect [NAME]  disconnect
+  token [NAME]       sign in and renew the token now
+
+First time: macavpn install, restart Tunnelblick, macavpn import PROFILE.
+Then connect from the Tunnelblick menu.
+EOF
+}
+
+cmd_install() {
+    [ -x "$BIN/openvpn" ] || die "patched OpenVPN not built: run make build"
+    [ -d /Applications/Tunnelblick.app ] || die "Tunnelblick is not installed (brew install --cask tunnelblick)"
+    sudo mkdir -p "$TB_DIR"
+    sudo install -o root -g wheel -m 0755 "$BIN/openvpn" "$TB_DIR/openvpn"
+    sudo install -o root -g wheel -m 0744 "$BIN/openvpn-down-root.so" "$TB_DIR/openvpn-down-root.so"
+    sudo install -o root -g wheel -m 0644 "$BIN/dns_updown_script.sh" "$TB_DIR/dns_updown_script.sh"
+    echo "Installed as Tunnelblick OpenVPN '$TB_VERSION'. Quit and restart Tunnelblick."
+}
+
+cmd_uninstall() {
+    local d found=0
+    for d in "$TB_ROOT"/openvpn-*; do
+        # Only folders whose openvpn carries the macavpn build marker.
+        if [ -f "$d/openvpn" ] && grep -qa 'macavpn' "$d/openvpn"; then
+            echo "removing $d"
+            sudo rm -f "$d/openvpn" "$d/openvpn-down-root.so" "$d/dns_updown_script.sh"
+            sudo rmdir "$d"
+            found=1
+        fi
+    done
+    [ $found = 1 ] || echo "no macavpn build installed"
+}
+
+case "${1:-help}" in
+    install) cmd_install ;;
+    uninstall) cmd_uninstall ;;
+    status) exec "$HERE/scripts/status.sh" "$BIN/openvpn" "$TB_ROOT" ;;
+    import)
+        [ $# -eq 2 ] || die "usage: macavpn import <azurevpnconfig.xml>"
+        [ -x "$TB_DIR/openvpn" ] || echo "warning: patched OpenVPN not installed yet, run: macavpn install" >&2
+        exec "${CLI[@]}" import --openvpn-version "$TB_VERSION" "$2" ;;
+    connect | disconnect | token) exec "${CLI[@]}" "$@" ;;
+    help | -h | --help) usage ;;
+    *) usage >&2; exit 2 ;;
+esac

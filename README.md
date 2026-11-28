@@ -43,6 +43,18 @@ does not touch `macavpn-token-file`, so OpenVPN reads the current token from
 
 ## Quick start
 
+With Homebrew (builds OpenSSL and the patched OpenVPN during install):
+
+```sh
+brew install --cask tunnelblick
+brew install fichte/macavpn/macavpn
+macavpn install                              # asks for your password (sudo)
+# quit and restart Tunnelblick
+macavpn import ~/Downloads/azurevpnconfig.xml
+```
+
+From a clone of this repository:
+
 ```sh
 make build                                   # ~3 minutes, builds into build/
 make install                                 # asks for your password (sudo)
@@ -51,7 +63,14 @@ make import PROFILE=~/Downloads/azurevpnconfig.xml
 ```
 
 Then connect with **Connect** in the Tunnelblick menu, like any other
-Tunnelblick VPN (or `make connect` in a terminal).
+Tunnelblick VPN (or `macavpn connect` / `make connect` in a terminal). In a
+clone, `./macavpn <command>` works like the Homebrew command; the make targets
+below call it.
+
+After `brew upgrade macavpn`, run `macavpn install` and `macavpn import` again
+when the OpenVPN or OpenSSL version changed: Tunnelblick keeps using the copy
+installed under `/Library`, and the import selects the new version for the
+connection.
 
 ## Connecting from the Tunnelblick menu
 
@@ -129,7 +148,7 @@ upgrade when a security release appears.
 | `/Library/Application Support/Tunnelblick/Openvpn/openvpn-*/` | The installed patched `openvpn`, its `openvpn-down-root.so` plugin and `dns_updown_script.sh` (root-owned; Tunnelblick refuses a folder without the plugin) |
 | `~/.config/macavpn/<name>.json` | Tenant and application id of an imported connection (no secrets) |
 | `~/.config/macavpn/<name>.token` | `AzureAD`, then the current access token (mode 0600) |
-| `build/tblk/<name>.tblk` | Rendered Tunnelblick configuration |
+| `~/.config/macavpn/tblk/<name>.tblk` | Rendered Tunnelblick configuration (holds the tls-auth key) |
 
 ## Security notes
 

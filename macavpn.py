@@ -39,10 +39,15 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
-HERE = Path(__file__).resolve().parent
+# Not resolved: under Homebrew the stable opt/ path survives upgrades, and
+# pre-connect.sh embeds this path.
+SCRIPT = Path(os.path.abspath(__file__))
+HERE = SCRIPT.parent
 ROOTS_PEM = HERE / "certs" / "azure-roots.pem"
-TBLK_DIR = HERE / "build" / "tblk"
 STATE_DIR = Path.home() / ".config" / "macavpn"
+# Rendered Tunnelblick configurations hold the gateway's tls-auth key: keep them
+# in the private state folder, not in the (possibly Homebrew-owned) install folder.
+TBLK_DIR = STATE_DIR / "tblk"
 TUNNELBLICK_PREFS = "net.tunnelblick.tunnelblick"
 TUNNELBLICK_DNS_SET_NAMESERVER = 1  # USEDNS_SET_NAMESERVER in Tunnelblick's defines.h
 # Patched OpenVPN USER_PASS_LEN (scripts/build.sh); the buffer includes the NUL.
@@ -341,8 +346,7 @@ def cmd_import(profile_path: str, openvpn_version: str) -> None:
     write_private(resources / "config.ovpn", render_config(profile, ROOTS_PEM.read_text(), token_path(name)))
     # Lets Tunnelblick's Connect button sign in by itself (see ensure-token).
     preconnect = resources / "pre-connect.sh"
-    write_private(preconnect, render_preconnect(name, pwd.getpwuid(os.getuid()).pw_name,
-                                                Path(__file__).resolve()))
+    write_private(preconnect, render_preconnect(name, pwd.getpwuid(os.getuid()).pw_name, SCRIPT))
     preconnect.chmod(0o700)
     save_connection(profile)
     # Tunnelblick must use the patched build; any other OpenVPN truncates the token.
@@ -358,7 +362,7 @@ def cmd_import(profile_path: str, openvpn_version: str) -> None:
         subprocess.run(["/usr/bin/defaults", "write", TUNNELBLICK_PREFS, key, kind, value], check=True)
     subprocess.run(["/usr/bin/open", "-a", "Tunnelblick", str(tblk)], check=True)
     print(f"Tunnelblick is importing {name!r} (it asks for your password).\n"
-          f"Then connect with: make connect")
+          "Then click Connect in the Tunnelblick menu.")
 
 
 def cmd_token(name: str | None, force: bool = True, notify_user: bool = False) -> dict[str, Any]:
@@ -390,7 +394,7 @@ def start_background_signin(name: str) -> None:
         return  # a sign-in for this connection is already open
     except (OSError, ValueError):
         pass
-    proc = subprocess.Popen([sys.executable, "-I", str(Path(__file__).resolve()), "token", "--notify", name],
+    proc = subprocess.Popen([sys.executable, "-I", str(SCRIPT), "token", "--notify", name],
                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL, start_new_session=True)
     write_private(lock, f"{proc.pid}\n")
